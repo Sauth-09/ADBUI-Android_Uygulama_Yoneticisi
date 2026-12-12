@@ -12,6 +12,12 @@ PERMISSION_DESCRIPTIONS = {
     "android.permission.CHANGE_WIFI_STATE": "Wi-Fi Durumunu Değiştirme",
     "android.permission.BLUETOOTH": "Bluetooth Cihazlarla Eşleşme",
     "android.permission.BLUETOOTH_ADMIN": "Bluetooth Ayarlarına Erişim",
+    "android.permission.BLUETOOTH_SCAN": "Yakındaki Bluetooth Cihazlarını Tarama",
+    "android.permission.BLUETOOTH_CONNECT": "Eşleşmiş Bluetooth Cihazlarına Bağlanma",
+    "android.permission.BLUETOOTH_ADVERTISE": "Yakındaki Cihazlara Bluetooth Yayını Yapma",
+    "android.permission.NEARBY_WIFI_DEVICES": "Yakındaki Wi-Fi Cihazlarını Bulma ve Bağlanma",
+    "android.permission.ACCESS_LOCAL_NETWORK": "Yerel Ağdaki Cihazlara Erişim (Android 17+)",
+    "android.permission.UWB_RANGING": "Ultra Geniş Bant (UWB) Mesafe Ölçümü",
     
     # Konum
     "android.permission.ACCESS_FINE_LOCATION": "Hassas Konum (GPS)",
@@ -29,6 +35,7 @@ PERMISSION_DESCRIPTIONS = {
     "android.permission.READ_MEDIA_IMAGES": "Fotoğraf ve Videolara Erişim",
     "android.permission.READ_MEDIA_VIDEO": "Videolara Erişim",
     "android.permission.READ_MEDIA_AUDIO": "Ses Dosyalarına Erişim",
+    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED": "Seçili Fotoğraf ve Videolara Erişim",
     
     # Kişiler ve Takvim
     "android.permission.READ_CONTACTS": "Kişileri Okuma",
@@ -54,6 +61,11 @@ PERMISSION_DESCRIPTIONS = {
     "android.permission.WRITE_SETTINGS": "Sistem Ayarlarını Değiştirme",
     "android.permission.KILL_BACKGROUND_PROCESSES": "Arka Plan İşlemlerini Kapatma",
     "android.permission.POST_NOTIFICATIONS": "Bildirim Gönderme",
+    "android.permission.USE_FULL_SCREEN_INTENT": "Tam Ekran Bildirim Gösterme",
+    "android.permission.SCHEDULE_EXACT_ALARM": "Tam Zamanlı Alarm Planlama",
+    "android.permission.USE_EXACT_ALARM": "Kesin Alarm Kullanma",
+    "android.permission.BODY_SENSORS": "Vücut Sensörlerine Erişim",
+    "android.permission.BODY_SENSORS_BACKGROUND": "Arka Planda Vücut Sensörlerine Erişim",
     
     # Diğer
     "android.permission.VIBRATE": "Titreşim Kontrolü",
@@ -109,6 +121,13 @@ PERMISSION_TO_APPOPS = {
     "android.permission.SYSTEM_ALERT_WINDOW": "SYSTEM_ALERT_WINDOW",
     "android.permission.WRITE_SETTINGS": "WRITE_SETTINGS",
     "android.permission.POST_NOTIFICATIONS": "POST_NOTIFICATION",
+    "android.permission.SCHEDULE_EXACT_ALARM": "SCHEDULE_EXACT_ALARM",
+    "android.permission.USE_FULL_SCREEN_INTENT": "USE_FULL_SCREEN_INTENT",
+    "android.permission.ACCESS_LOCAL_NETWORK": "ACCESS_LOCAL_NETWORK",
+    "android.permission.BLUETOOTH_SCAN": "BLUETOOTH_SCAN",
+    "android.permission.BLUETOOTH_CONNECT": "BLUETOOTH_CONNECT",
+    "android.permission.BLUETOOTH_ADVERTISE": "BLUETOOTH_ADVERTISE",
+    "android.permission.NEARBY_WIFI_DEVICES": "NEARBY_WIFI_DEVICES",
 }
 
 def get_permission_description(permission_name: str) -> str:

@@ -50,6 +50,12 @@ class LogPanelWidget(QWidget):
         
         header.addStretch()
         
+        self.toggle_btn = QPushButton("Gizle")
+        self.toggle_btn.setFixedWidth(70)
+        self.toggle_btn.setCheckable(True)
+        self.toggle_btn.toggled.connect(self._toggle_visibility)
+        header.addWidget(self.toggle_btn)
+
         clear_btn = QPushButton("Temizle")
         clear_btn.setFixedWidth(80)
         clear_btn.clicked.connect(self._clear_logs)
@@ -96,6 +102,15 @@ class LogPanelWidget(QWidget):
         scrollbar = self.log_text.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
     
+    def _toggle_visibility(self, hidden: bool):
+        """Log alanını gizle/göster."""
+        self.log_text.setVisible(not hidden)
+        self.toggle_btn.setText("Göster" if hidden else "Gizle")
+        if hidden:
+            self.setMaximumHeight(40)
+        else:
+            self.setMaximumHeight(16777215)
+
     def _clear_logs(self):
         """Logları temizle."""
         self.log_text.clear()

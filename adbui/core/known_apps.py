@@ -46,7 +46,9 @@ class KnownAppsManager:
         # Config'den URL'yi al, yoksa varsayılanı kullan
         self.source_url = get_config().get('known_apps_url', DEFAULT_SOURCE_URL)
         self._apps: Dict[str, KnownApp] = {}
-        self._cache_file = Path("known_apps_cache.json")
+        cache_dir = Path.home() / ".adbui"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        self._cache_file = cache_dir / "known_apps_cache.json"
     
     def fetch_remote_list(self) -> bool:
         """
@@ -109,6 +111,7 @@ class KnownAppsManager:
     def _save_cache(self, content: str):
         """Veriyi önbelleğe kaydeder."""
         try:
+            self._cache_file.parent.mkdir(parents=True, exist_ok=True)
             with open(self._cache_file, 'w', encoding='utf-8') as f:
                 f.write(content)
         except Exception as e:

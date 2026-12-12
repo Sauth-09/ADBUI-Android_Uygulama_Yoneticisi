@@ -119,6 +119,8 @@ Kurallar:
         # API key varsa yapılandırmayı dene (bu modülü de yükler)
         if api_key:
             self._configure_gemini(api_key)
+        else:
+            self._client = None
     
     def set_model(self, model: str):
         """Modeli değiştir."""

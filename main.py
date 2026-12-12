@@ -72,9 +72,10 @@ def main():
     # Splash Screen (Açılış Ekranı)
     splash = None
     if icon_path.exists():
-        pixmap = QPixmap(str(icon_path))
-        # Logoyu biraz büyüt
-        pixmap = pixmap.scaled(128, 128, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        # .ico içindeki en yüksek çözünürlüklü katmanı al (küçük ikonu büyütüp bulanıklaştırmamak için)
+        pixmap = QIcon(str(icon_path)).pixmap(256, 256)
+        if not pixmap.isNull():
+            pixmap = pixmap.scaled(160, 160, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         splash = QSplashScreen(pixmap, Qt.WindowStaysOnTopHint)
         splash.showMessage("Yükleniyor...", Qt.AlignBottom | Qt.AlignCenter, Qt.white)
         splash.show()

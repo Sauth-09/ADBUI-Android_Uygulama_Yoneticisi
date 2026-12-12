@@ -52,18 +52,33 @@ class SettingsDialog(QDialog):
         ai_group = QGroupBox("Google Gemini API")
         ai_form = QFormLayout(ai_group)
         
+        api_key_layout = QHBoxLayout()
         self.api_key_input = QLineEdit()
         self.api_key_input.setEchoMode(QLineEdit.Password)
         self.api_key_input.setPlaceholderText("AIza...")
-        ai_form.addRow("API Anahtarı:", self.api_key_input)
+        api_key_layout.addWidget(self.api_key_input)
+
+        self.toggle_key_btn = QPushButton("👁")
+        self.toggle_key_btn.setCheckable(True)
+        self.toggle_key_btn.setFixedWidth(34)
+        self.toggle_key_btn.setToolTip("API anahtarını göster/gizle")
+        self.toggle_key_btn.toggled.connect(self._toggle_api_key_visibility)
+        api_key_layout.addWidget(self.toggle_key_btn)
+
+        ai_form.addRow("API Anahtarı:", api_key_layout)
         
-        # Model seçici (dropdown)
+        # Model seçici (seçilebilir veya elle girilebilir)
         self.model_combo = QComboBox()
-        self.model_combo.addItem("gemini-flash-latest (Varsayılan)", "gemini-flash-latest")
-        self.model_combo.addItem("gemini-3-pro-preview (Yeni)", "gemini-3-pro-preview")
-        self.model_combo.addItem("gemini-3-flash-preview (Yeni)", "gemini-3-flash-preview")
-        self.model_combo.addItem("gemini-2.5-flash (Stabil)", "gemini-2.5-flash")
-        self.model_combo.addItem("gemini-2.5-flash-lite (Hızlı)", "gemini-2.5-flash-lite")
+        self.model_combo.setEditable(True)
+        self.model_combo.setInsertPolicy(QComboBox.NoInsert)
+        self.model_combo.lineEdit().setPlaceholderText("Model adını seçin veya elle yazın (örn: gemini-2.5-flash)")
+        self.model_combo.addItems([
+            "gemini-flash-latest",
+            "gemini-3-pro-preview",
+            "gemini-3-flash-preview",
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+        ])
         ai_form.addRow("Model:", self.model_combo)
         
         self.ai_enabled = QCheckBox("AI özelliklerini etkinleştir")
@@ -217,10 +232,13 @@ class SettingsDialog(QDialog):
         config = self.config.config
         
         self.api_key_input.setText(config.openai_api_key)
-        # Model combo'da doğru modeli seç
-        model_index = self.model_combo.findData(config.ai_model)
+        # Model combo'da kayıtlı modeli seç veya elle girilmiş metin olarak ayarla
+        saved_model = (config.ai_model or "gemini-flash-latest").strip()
+        model_index = self.model_combo.findText(saved_model)
         if model_index >= 0:
             self.model_combo.setCurrentIndex(model_index)
+        else:
+            self.model_combo.setEditText(saved_model)
         self.ai_enabled.setChecked(config.ai_enabled)
         
         self.cache_enabled.setChecked(config.cache_enabled)
@@ -239,7 +257,7 @@ class SettingsDialog(QDialog):
         config = self.config.config
         
         config.openai_api_key = self.api_key_input.text().strip()
-        config.ai_model = self.model_combo.currentData() or "gemini-2.5-flash"
+        config.ai_model = self.model_combo.currentText().strip() or "gemini-flash-latest"
         config.ai_enabled = self.ai_enabled.isChecked()
         
         config.cache_enabled = self.cache_enabled.isChecked()
@@ -259,6 +277,10 @@ class SettingsDialog(QDialog):
         else:
             QMessageBox.critical(self, "Hata", "Ayarlar kaydedilemedi!")
             
+    def _toggle_api_key_visibility(self, checked: bool):
+        """API anahtarı görünürlüğünü aç/kapat."""
+        self.api_key_input.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
+
     def _clear_db(self):
         """Veritabanını temizle."""
         reply = QMessageBox.question(

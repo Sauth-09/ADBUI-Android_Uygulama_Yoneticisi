@@ -235,7 +235,9 @@ class PackageDetailsWidget(QWidget):
         
         # Kritik paket kontrolü
         if package.is_critical:
-            self.uninstall_btn.setEnabled(False)
+            from ...utils.config import get_config
+            allow_dangerous = get_config().get('enable_dangerous_operations', False)
+            self.uninstall_btn.setEnabled(allow_dangerous)
             self.warning_label.setText(
                 "⚠️ Bu kritik bir sistem paketidir.\n"
                 "Kaldırılması cihazınızın çalışmasını engelleyebilir."

@@ -4,6 +4,7 @@ Background Analyzer
 Arka planda toplu paket analizi yapar.
 """
 
+import re
 import time
 import logging
 from typing import List
@@ -61,7 +62,8 @@ class BackgroundAnalyzerThread(QThread):
         logger.info(f"{skipped} paket cache'den alındı, {len(packages_to_analyze)} paket analiz edilecek")
         
         # Batch'ler halinde işle
-        for i in range(0, len(packages_to_analyze), self.batch_size):
+        i = 0
+        while i < len(packages_to_analyze):
             if self._stop_requested:
                 logger.info("Arka plan analizi durduruldu")
                 break
@@ -70,7 +72,7 @@ class BackgroundAnalyzerThread(QThread):
             batch_names = [pkg.name for pkg in batch]
             
             try:
-                # Toplu AI analizi yap (Tek istek = 10 paket)
+                # Toplu AI analizi yap
                 results = self.analyzer.analyze_multiple(batch_names)
                 
                 if results:
@@ -87,23 +89,35 @@ class BackgroundAnalyzerThread(QThread):
                 
                 # Batch tamamlandı
                 self.batch_completed.emit(analyzed)
+                i += self.batch_size
                 
             except Exception as e:
                 error_msg = str(e)
                 logger.error(f"Batch analiz hatası: {e}")
                 
-                # Kota hatası kontrolü (429 RESOURCE_EXHAUSTED)
+                # Kota hatası kontrolü (429 RESOURCE_EXHAUSTED) -> Sıfırlanmasını bekle ve devam et
                 if "429" in error_msg or "RESOURCE_EXHAUSTED" in error_msg:
-                    logger.warning("AI Kotası aşıldı (Kritik), analiz durduruluyor.")
-                    self.error_occurred.emit("⚠️ AI Kotası Doldu! Analiz Durduruldu.")
-                    # Döngüyü kır ve işlemi bitir (Sürekli deneyip uygulamayı yormaması için)
-                    break
+                    wait_seconds = 60
+                    match = re.search(r"retryDelay['\"]?\s*:\s*['\"]?(\d+(?:\.\d+)?)s", error_msg)
+                    if match:
+                        wait_seconds = max(10, int(float(match.group(1))) + 5)
+                    logger.warning(f"AI Kotası doldu, {wait_seconds} saniye sonra otomatik devam edilecek.")
+                    self.error_occurred.emit(f"⏳ Kota doldu! {wait_seconds} sn sonra otomatik devam edecek...")
+                    for _ in range(wait_seconds * 2):
+                        if self._stop_requested:
+                            break
+                        time.sleep(0.5)
+                    continue
                 
                 self.error_occurred.emit(error_msg)
+                i += self.batch_size
             
-            # Rate limit koruması (5 RPM = 12sn/istek)
-            if not self._stop_requested and i + self.batch_size < len(packages_to_analyze):
-                time.sleep(15)
+            # Rate limit koruması (5 RPM = 12sn/istek, durdurma sinyaline duyarlı bekleme)
+            if not self._stop_requested and i < len(packages_to_analyze):
+                for _ in range(30):
+                    if self._stop_requested:
+                        break
+                    time.sleep(0.5)
         
         self.all_completed.emit(analyzed)
         logger.info(f"Arka plan analizi tamamlandı: {analyzed} yeni, {skipped} cache'den")

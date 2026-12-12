@@ -85,6 +85,7 @@ class MainWindow(QMainWindow):
         
         # Thread referansları
         self._loader_thread: Optional[PackageLoaderThread] = None
+        self._retired_threads: List[QThread] = []
         self._device_timer = QTimer(self)
         self._device_timer.timeout.connect(self._check_devices_periodically)
         
@@ -125,6 +126,7 @@ class MainWindow(QMainWindow):
             config = get_config()
             self._ai_analyzer_instance = PackageAnalyzer(
                 api_key=config.get('openai_api_key'),
+                model=config.get('ai_model') or "gemini-flash-latest",
                 cache_manager=self.ai_cache
             )
         return self._ai_analyzer_instance
@@ -134,7 +136,9 @@ class MainWindow(QMainWindow):
         config = get_config()
         
         try:
-            self.adb_service = ADBService()
+            adb_path = config.get('adb_path') or None
+            command_timeout = config.get('command_timeout', 30)
+            self.adb_service = ADBService(adb_path=adb_path, default_timeout=command_timeout)
             self.device_manager = DeviceManager(self.adb_service)
             self.package_manager = PackageManager(self.adb_service)
             self.known_apps_manager = KnownAppsManager()
@@ -213,7 +217,7 @@ class MainWindow(QMainWindow):
         main_splitter.addWidget(self.log_panel)
         
         # Ana splitter oranları
-        main_splitter.setSizes([600, 200])
+        main_splitter.setSizes([660, 140])
         
         main_layout.addWidget(main_splitter)
     
@@ -285,6 +289,7 @@ class MainWindow(QMainWindow):
         self.statusbar.addWidget(self.status_label)
         
         self.package_count_label = QLabel("")
+        self.package_count_label.setStyleSheet("padding-left: 8px; padding-right: 8px;")
         self.statusbar.addPermanentWidget(self.package_count_label)
     
     def _load_stylesheet(self):
@@ -581,6 +586,18 @@ class MainWindow(QMainWindow):
     
     def _clear_packages(self):
         """Paket listesini temizle."""
+        if self._background_analyzer and self._background_analyzer.isRunning():
+            self._background_analyzer.stop()
+            try:
+                self._background_analyzer.progress_updated.disconnect()
+                self._background_analyzer.package_analyzed.disconnect()
+                self._background_analyzer.all_completed.disconnect()
+                self._background_analyzer.error_occurred.disconnect()
+            except RuntimeError:
+                pass
+            self._retire_thread(self._background_analyzer)
+            self._background_analyzer = None
+
         self._packages = []
         self.package_list.set_packages([])
         self.package_details.clear()
@@ -737,16 +754,7 @@ class MainWindow(QMainWindow):
         
         # Gelişmiş detayları arka planda yükle
         self.package_details.update_advanced_info({}) # Temizle
-        
-        def load_details():
-            try:
-                if self.package_manager:
-                    details = self.package_manager.get_advanced_details(package.name)
-                    self.advanced_info_loaded.emit(details)
-            except Exception as e:
-                logger.error(f"Detay yükleme hatası: {e}")
-        
-        threading.Thread(target=load_details, daemon=True).start()
+        self._refresh_package_advanced_info(package.name)
         
         # Önce cache'e bak
         if self.ai_cache:
@@ -757,7 +765,10 @@ class MainWindow(QMainWindow):
                 return
         
         # Cache'de yok, AI analizi başlat (arka plan işlemi devam ediyorsa bekleyecek)
-        # Cache'de yok, AI analizi başlat (arka plan işlemi devam ediyorsa bekleyecek)
+        if not get_config().get('ai_enabled', True):
+            self.ai_panel.set_unavailable()
+            return
+
         if self.ai_analyzer.is_available:
             self.ai_panel.set_loading(True)
             
@@ -798,7 +809,8 @@ class MainWindow(QMainWindow):
     
     def _confirm_and_uninstall(self, package: Package):
         """Onay al ve kaldır."""
-        if package.is_critical and package.category == PackageCategory.SYSTEM:
+        allow_dangerous = get_config().get('enable_dangerous_operations', False)
+        if package.is_critical and package.category == PackageCategory.SYSTEM and not allow_dangerous:
             QMessageBox.warning(
                 self,
                 "Kritik Paket",
@@ -835,7 +847,7 @@ class MainWindow(QMainWindow):
         )
         
         if reply == QMessageBox.Yes:
-            success = self.package_manager.uninstall(package.name)
+            success = self.package_manager.uninstall(package.name, allow_critical=allow_dangerous)
             if success:
                 logger.info(f"Paket kaldırıldı: {package.name}")
                 self._refresh_packages()
@@ -862,16 +874,38 @@ class MainWindow(QMainWindow):
         else:
             QMessageBox.critical(self, "Hata", "Paket etkinleştirilemedi")
     
+    def _refresh_package_advanced_info(self, package_name: str):
+        """Seçili paketin gelişmiş detaylarını arka planda yenile."""
+        def load_details():
+            try:
+                if self.package_manager:
+                    details = self.package_manager.get_advanced_details(package_name)
+                    self.advanced_info_loaded.emit(details)
+            except Exception as e:
+                logger.error(f"Detay yükleme hatası: {e}")
+
+        threading.Thread(target=load_details, daemon=True).start()
+
     def _set_appops(self, package: Package, operation: str, mode: str):
         """AppOps ayarla."""
-        self.package_manager.set_appops(package.name, operation, mode)
+        success = self.package_manager.set_appops(package.name, operation, mode)
+        if success:
+            self.status_label.setText(f"AppOps güncellendi: {package.name} ({operation}={mode})")
+            self._refresh_package_advanced_info(package.name)
+        else:
+            QMessageBox.critical(self, "Hata", f"AppOps ayarlanamadı: {operation}={mode}")
     
     def _set_standby_bucket(self, package: Package, bucket: str):
         """Standby bucket ayarla."""
         from ..core.package_manager import StandbyBucket
         try:
             bucket_enum = StandbyBucket(bucket)
-            self.package_manager.set_standby_bucket(package.name, bucket_enum)
+            success = self.package_manager.set_standby_bucket(package.name, bucket_enum)
+            if success:
+                self.status_label.setText(f"Çalışma modu güncellendi: {package.name} -> {bucket}")
+                self._refresh_package_advanced_info(package.name)
+            else:
+                QMessageBox.critical(self, "Hata", f"Çalışma modu ayarlanamadı: {bucket}")
         except ValueError:
             logger.error(f"Geçersiz bucket: {bucket}")
     
@@ -879,9 +913,11 @@ class MainWindow(QMainWindow):
         """Ayarlar dialogunu göster."""
         dialog = SettingsDialog(self)
         if dialog.exec():
-            # Ayarlar değiştiyse AI'ı güncelle
+            # Ayarlar değiştiyse AI ve ADB ayarlarını güncelle
             config = get_config()
+            self.adb_service.default_timeout = config.get('command_timeout', 30)
             self.ai_analyzer.set_api_key(config.get('openai_api_key'))
+            self.ai_analyzer.set_model(config.get('ai_model') or "gemini-flash-latest")
     def _show_permissions_dialog(self, package: Package):
         """İzinler dialogunu göster."""
         dialog = PermissionsDialog(self.package_manager, package.name, self)
@@ -893,23 +929,40 @@ class MainWindow(QMainWindow):
     
     # ===== ARKA PLAN ANALİZİ =====
     
+    def _retire_thread(self, thread: Optional[QThread]):
+        """Çalışmakta olan eski QThread referansını bitene kadar canlı tut."""
+        if thread is None:
+            return
+        if thread.isRunning():
+            self._retired_threads.append(thread)
+            thread.finished.connect(lambda t=thread: self._on_retired_thread_finished(t))
+
+    def _on_retired_thread_finished(self, thread: QThread):
+        """Eski QThread tamamlandığında referansını serbest bırak."""
+        if thread in self._retired_threads:
+            self._retired_threads.remove(thread)
+
     def _start_background_analysis(self, packages: List[Package]):
         """Arka planda AI analizini başlat."""
-        if not self.ai_analyzer.is_available:
-            logger.warning("AI analizi kullanılamıyor, arka plan analizi atlanıyor")
+        if not get_config().get('ai_enabled', True) or not self.ai_analyzer.is_available:
+            logger.warning("AI analizi kullanılamıyor veya devre dışı, arka plan analizi atlanıyor")
             return
         
-        # Önceki thread varsa durdur
+        # Aynı cihazda arka plan analizi zaten çalışıyorsa baştan başlatıp thread çakışması yaratma
         if self._background_analyzer and self._background_analyzer.isRunning():
-            self._background_analyzer.stop()
-            self._background_analyzer.wait(2000)
+            logger.debug("Arka plan AI analizi zaten çalışıyor, mevcut işlem devam ediyor")
+            return
+
+        if self._background_analyzer is not None:
+            self._retire_thread(self._background_analyzer)
+            self._background_analyzer = None
         
         # Yeni thread oluştur
         self._background_analyzer = BackgroundAnalyzerThread(
             packages=packages,
             analyzer=self.ai_analyzer,
             cache=self.ai_cache,
-            batch_size=20
+            batch_size=30
         )
         
         # Sinyalleri bağla
@@ -1014,7 +1067,9 @@ class MainWindow(QMainWindow):
         try:
             if self._background_analyzer and self._background_analyzer.isRunning():
                 self._background_analyzer.stop()
-                self._background_analyzer.wait(2000)
+                if not self._background_analyzer.wait(2000):
+                    self._background_analyzer.terminate()
+                    self._background_analyzer.wait(500)
         except RuntimeError:
             pass
         
@@ -1025,7 +1080,29 @@ class MainWindow(QMainWindow):
                 self._loader_thread.wait(1000)
                 if self._loader_thread.isRunning():
                     self._loader_thread.terminate()
+                    self._loader_thread.wait(500)
         except RuntimeError:
-            pass  # C++ object already deleted
+            pass
+
+        # Bekleyen eski thread'leri temizle
+        for thread in list(self._retired_threads):
+            try:
+                if thread.isRunning():
+                    thread.wait(1000)
+                    if thread.isRunning():
+                        thread.terminate()
+                        thread.wait(500)
+            except RuntimeError:
+                pass
+        self._retired_threads.clear()
+
+        # Arka planda açık kalan ADB server sürecini kapat
+        try:
+            if getattr(self, "adb_service", None):
+                self.adb_service.execute(["kill-server"], timeout=3)
+        except Exception as e:
+            logger.debug(f"ADB server kapatılamadı: {e}")
+
+        event.accept()  # C++ object already deleted
         
         event.accept()

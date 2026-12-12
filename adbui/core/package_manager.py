@@ -182,18 +182,19 @@ class PackageManager:
         
         return packages
     
-    def uninstall(self, package_name: str, user_id: int = 0) -> bool:
+    def uninstall(self, package_name: str, user_id: int = 0, allow_critical: bool = False) -> bool:
         """
         Paketi kullanıcı için kaldır.
         
         Args:
             package_name: Paket adı
             user_id: Kullanıcı ID (varsayılan 0)
+            allow_critical: Kritik paketlerin kaldırılmasına izin ver
             
         Returns:
             bool: İşlem başarılı mı?
         """
-        if package_name in self.CRITICAL_PACKAGES:
+        if package_name in self.CRITICAL_PACKAGES and not allow_critical:
             logger.warning(f"Kritik paket kaldırılamaz: {package_name}")
             return False
         
@@ -275,7 +276,7 @@ class PackageManager:
             bool: İşlem başarılı mı?
         """
         result = self.adb.shell(
-            f"appops set {package_name} {operation} {mode}",
+            f"cmd appops set {package_name} {operation} {mode}",
             device_serial=self.device_serial
         )
         

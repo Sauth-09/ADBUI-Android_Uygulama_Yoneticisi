@@ -139,7 +139,7 @@ class AIPanelWidget(QWidget):
         self.content_widget = QWidget()
         content_layout = QVBoxLayout(self.content_widget)
         content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(10)
+        content_layout.setSpacing(6)
         
         # ===== SONUÇ KARTI (Ultra Kompakt) =====
         self.result_card = QFrame()

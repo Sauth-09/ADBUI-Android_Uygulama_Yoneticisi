@@ -32,13 +32,15 @@ class ADBService:
     Android cihazlarla iletişim kurar.
     """
     
-    def __init__(self, adb_path: Optional[str] = None):
+    def __init__(self, adb_path: Optional[str] = None, default_timeout: int = 30):
         """
         ADB servisini başlat.
         
         Args:
             adb_path: ADB executable yolu. None ise otomatik tespit edilir.
+            default_timeout: Varsayılan komut zaman aşımı (saniye).
         """
+        self.default_timeout = default_timeout
         self.adb_path = adb_path or self._find_adb()
         if not self.adb_path or not os.path.exists(self.adb_path):
             raise FileNotFoundError(
@@ -64,7 +66,7 @@ class ADBService:
         self, 
         args: List[str], 
         device_serial: Optional[str] = None,
-        timeout: int = 30
+        timeout: Optional[int] = None
     ) -> ADBResult:
         """
         ADB komutu çalıştır.
@@ -72,11 +74,12 @@ class ADBService:
         Args:
             args: ADB komut argümanları (adb hariç)
             device_serial: Hedef cihaz seri numarası
-            timeout: Komut timeout süresi (saniye)
+            timeout: Komut timeout süresi (saniye). None ise default_timeout kullanılır.
             
         Returns:
             ADBResult: Komut sonucu
         """
+        effective_timeout = self.default_timeout if timeout is None else timeout
         cmd = [self.adb_path]
         
         # Cihaz belirtilmişse -s parametresi ekle
@@ -92,7 +95,9 @@ class ADBService:
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=timeout,
+                encoding="utf-8",
+                errors="replace",
+                timeout=effective_timeout,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
             )
             
@@ -124,7 +129,7 @@ class ADBService:
         self, 
         command: str, 
         device_serial: Optional[str] = None,
-        timeout: int = 30
+        timeout: Optional[int] = None
     ) -> ADBResult:
         """
         ADB shell komutu çalıştır.
